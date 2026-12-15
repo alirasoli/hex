@@ -18,7 +18,8 @@ use super::artifacts::{
     NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
     PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
     PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES, QWENCLEO_ARTIFACT,
-    UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
+    TINYASR_EN_FA_ARTIFACT, TINYASR_FA_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT,
+    UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::TranscriptionModelId;
@@ -146,6 +147,12 @@ impl GgufArtifact {
 
     /// The artifact's pinned URL under `endpoint` (no trailing slash).
     pub(super) fn download_url_from(&self, endpoint: &str) -> String {
+        if let Some(repository) = self.repository.strip_prefix("github:") {
+            return format!(
+                "https://raw.githubusercontent.com/{repository}/{}/{}",
+                self.revision, self.filename
+            );
+        }
         format!(
             "{endpoint}/{}/resolve/{}/{}",
             self.repository, self.revision, self.filename
@@ -276,7 +283,7 @@ impl ModelDefinition {
             return AutoLanguages::None;
         }
         match self.architecture() {
-            Some("whisper" | "qwen3_asr" | "cohere_v2") => AutoLanguages::Pick,
+            Some("whisper" | "qwen3_asr" | "cohere_v2" | "tinyasr") => AutoLanguages::Pick,
             Some("parakeet" | "granite_speech5_ctc") => AutoLanguages::Script,
             _ => AutoLanguages::None,
         }
@@ -696,6 +703,28 @@ pub const MODELS: &[ModelDefinition] = &[
         // its seven languages it hears, so it is offered under Auto even
         // though its pinned file leaves stt.capability.lang_detect off.
         accepts_language_hint: false,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::TinyAsrEnFa,
+        name: text("TinyASR English + Persian"),
+        realtime: "~120x",
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&TINYASR_EN_FA_ARTIFACT),
+        languages: languages(&["en", "fa"]),
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::TinyAsrFa,
+        name: text("TinyASR Persian"),
+        realtime: "~120x",
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&TINYASR_FA_ARTIFACT),
+        languages: languages(&["fa"]),
+        accepts_language_hint: true,
         supports_language_detection: true,
     },
     ModelDefinition {

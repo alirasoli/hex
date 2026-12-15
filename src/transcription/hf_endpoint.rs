@@ -10,7 +10,6 @@ pub(crate) const DEFAULT: &str = "https://huggingface.co";
 
 struct Endpoint {
     url: String,
-    host: String,
 }
 
 fn current() -> &'static Endpoint {
@@ -32,7 +31,7 @@ fn current() -> &'static Endpoint {
         if url != DEFAULT {
             tracing::info!(host = %host, "model downloads use HF_ENDPOINT");
         }
-        Endpoint { url, host }
+        Endpoint { url }
     })
 }
 
@@ -40,11 +39,6 @@ fn current() -> &'static Endpoint {
 /// first model download.
 pub(crate) fn endpoint() -> &'static str {
     &current().url
-}
-
-/// The host name of [`endpoint`], for failure guidance.
-pub(crate) fn endpoint_host() -> &'static str {
-    &current().host
 }
 
 /// `Ok(None)` for unset or blank; `Err` names why a value is refused.

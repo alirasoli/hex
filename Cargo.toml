@@ -14,7 +14,12 @@ repository = "https://github.com/anomalyco/hex"
 # them. The root package is a member without being listed; listing "." would
 # defeat `exclude`.
 [workspace]
-members = ["crates/console", "crates/router"]
+members = [
+    "crates/console",
+    "crates/router",
+    "crates/tinyasr",
+    "crates/tinylid",
+]
 exclude = ["crates/capture", "crates/capture-core"]
 
 [[test]]
@@ -108,6 +113,8 @@ sha2 = "0.11.0"
 symphonia = { version = "0.5.5", default-features = false, features = ["wav", "aiff", "caf", "mp3", "flac", "ogg", "vorbis", "mkv", "isomp4", "aac", "alac", "pcm"] }
 tract-onnx = { version = "=0.23.11", default-features = false }
 tract-linalg = { version = "=0.23.11", features = ["multithread-mm"] }
+tinyasr = { path = "crates/tinyasr" }
+tinylid = { path = "crates/tinylid" }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 transcribe-cpp = "=0.6.0"

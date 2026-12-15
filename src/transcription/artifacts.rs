@@ -4,6 +4,57 @@ use std::borrow::Cow;
 
 use super::definitions::GgufArtifact;
 
+pub(super) const TINYASR_EN_FA_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("en-fa.tzf.gz"),
+    stored_as: None,
+    revision: "main",
+    repository: "github:dkaraush/tinyasr/models",
+    bytes: 30_111_631,
+    sha256: Cow::Borrowed("026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411"),
+    architecture: "tinyasr",
+    variant: Cow::Borrowed("en-fa"),
+};
+pub(super) const TINYASR_FA_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("fa.tzf.gz"),
+    stored_as: None,
+    revision: "main",
+    repository: "github:dkaraush/tinyasr/models",
+    bytes: 35_815_700,
+    sha256: Cow::Borrowed("aaec798b1752cac92070a21f76ade1eb5773d118990345006f92891978a81514"),
+    architecture: "tinyasr",
+    variant: Cow::Borrowed("fa"),
+};
+pub(crate) const TINYASR_VAD_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("silero_vad.onnx.gz"),
+    stored_as: None,
+    revision: "main",
+    repository: "github:dkaraush/tinyasr/models",
+    bytes: 1_936_861,
+    sha256: Cow::Borrowed("4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"),
+    architecture: "tinyasr_companion",
+    variant: Cow::Borrowed("vad"),
+};
+pub(crate) const TINYASR_LID_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("tinylid.bin.gz"),
+    stored_as: None,
+    revision: "main",
+    repository: "github:dkaraush/tinyasr/models",
+    bytes: 3_878_012,
+    sha256: Cow::Borrowed("3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79"),
+    architecture: "tinyasr_companion",
+    variant: Cow::Borrowed("tinylid"),
+};
+pub(crate) const TINYASR_PARA_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("tinypar.tpar.gz"),
+    stored_as: None,
+    revision: "main",
+    repository: "github:dkaraush/tinyasr/models",
+    bytes: 714_848,
+    sha256: Cow::Borrowed("e8b35212b43fd673de7fd86ced813fe44a2b126132a52b1c394d227e04917f4c"),
+    architecture: "tinyasr_companion",
+    variant: Cow::Borrowed("tinypar"),
+};
+
 pub(super) const PARAKEET_V3_LANGUAGES: &[&str] = &[
     "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
     "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "uk",

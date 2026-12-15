@@ -1,0 +1,53 @@
+name: Build macOS (TinyASR)
+
+# Builds the TinyASR + TinyLID fork's unsigned Apple silicon app for testing.
+# Only macOS arm64 is built; nothing is signed, published, or released.
+on:
+  push:
+    branches: [tinyasr-tinylid-macos]
+    paths-ignore: ["docs/**", "site/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-macos-tinyasr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-arm64:
+    name: macOS arm64
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      HEX_TEST_BUILD: "1"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: tinyasr-macos
+          cache-on-failure: true
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: Install the Metal toolchain
+        run: xcrun --sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Build Hex Test.app
+        run: |
+          scripts/setup.sh
+          bundle=$(scripts/build-app.sh)
+          "$bundle/Contents/MacOS/hex" --version
+          scripts/smoke-macos-app.sh "$bundle"
+          mkdir -p dist
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$bundle" dist/Hex-Test-tinyasr-macos-arm64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hex-tinyasr-macos-arm64
+          path: dist/Hex-Test-tinyasr-macos-arm64.zip
+          retention-days: 14
+          if-no-files-found: error

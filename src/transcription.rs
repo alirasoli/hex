@@ -41,6 +41,7 @@ pub(crate) mod speech_detector;
 pub(crate) mod stream;
 pub(crate) mod stream_tuning;
 pub(crate) mod subtitle_credits;
+pub(crate) mod tinyasr;
 pub(crate) mod transcript;
 
 #[cfg(target_os = "macos")]
@@ -85,6 +86,7 @@ pub struct SpeechBackend {
 #[cfg(target_os = "macos")]
 pub enum Transcriber {
     Gguf(Box<Parakeet>),
+    TinyAsr(Box<tinyasr::TinyAsr>),
     AppleSpeech(AppleSpeech),
 }
 
@@ -102,7 +104,12 @@ impl Transcriber {
     }
 
     pub fn load_selection(selection: &TranscriptionSelection) -> Result<Self> {
-        match validate(selection)?.runtime {
+        match &validate(selection)?.runtime {
+            ModelRuntime::Gguf(artifact) if artifact.architecture == "tinyasr" => {
+                tinyasr::TinyAsr::load_selection(selection)
+                    .map(Box::new)
+                    .map(Self::TinyAsr)
+            }
             ModelRuntime::Gguf(_) => Parakeet::load_selection(selection)
                 .map(Box::new)
                 .map(Self::Gguf),
@@ -113,6 +120,7 @@ impl Transcriber {
     pub fn matches_selection(&self, selection: &TranscriptionSelection) -> bool {
         match self {
             Self::Gguf(model) => model.matches_selection(selection),
+            Self::TinyAsr(model) => model.matches_selection(selection),
             Self::AppleSpeech(model) => model.matches_selection(selection),
         }
     }
@@ -122,6 +130,7 @@ impl Transcriber {
     pub fn prewarm(&mut self) -> Result<()> {
         match self {
             Self::Gguf(model) => model.prewarm(),
+            Self::TinyAsr(model) => model.prewarm(),
             Self::AppleSpeech(_) => Ok(()),
         }
     }
@@ -141,6 +150,10 @@ impl Transcriber {
                 pad_gguf_samples(&mut samples, model.model_id());
                 model.transcribe_with_language(&samples)
             }
+            Self::TinyAsr(model) => {
+                pad_gguf_samples(&mut samples, model.model_id());
+                model.transcribe_with_language(&samples)
+            }
             Self::AppleSpeech(model) => model.transcribe(&samples).map(|result| result.text.into()),
         }
     }
@@ -150,6 +163,10 @@ impl Transcriber {
     pub fn transcribe_segments(&mut self, mut samples: Vec<f32>) -> Result<Transcript> {
         match self {
             Self::Gguf(model) => {
+                pad_gguf_samples(&mut samples, model.model_id());
+                model.transcribe_segments(&samples)
+            }
+            Self::TinyAsr(model) => {
                 pad_gguf_samples(&mut samples, model.model_id());
                 model.transcribe_segments(&samples)
             }
@@ -169,6 +186,10 @@ impl Transcriber {
                 pad_gguf_samples(&mut samples, model.model_id());
                 model.transcribe_segments_in(&samples, language)
             }
+            Self::TinyAsr(model) => {
+                pad_gguf_samples(&mut samples, model.model_id());
+                model.transcribe_segments_in(&samples, language)
+            }
             Self::AppleSpeech(model) => model.transcribe(&samples),
         }
     }
@@ -178,6 +199,10 @@ impl Transcriber {
     pub fn transcribe_timed(&mut self, mut samples: Vec<f32>) -> Result<Transcript> {
         match self {
             Self::Gguf(model) => {
+                pad_gguf_samples(&mut samples, model.model_id());
+                model.transcribe_timed(&samples)
+            }
+            Self::TinyAsr(model) => {
                 pad_gguf_samples(&mut samples, model.model_id());
                 model.transcribe_timed(&samples)
             }
@@ -191,6 +216,7 @@ impl Transcriber {
     pub fn timestamps(&self) -> crate::transcription::transcript::TimestampLevel {
         match self {
             Self::Gguf(model) => model.timestamps(),
+            Self::TinyAsr(model) => model.timestamps(),
             Self::AppleSpeech(_) => crate::transcription::transcript::TimestampLevel::Segment,
         }
     }
@@ -239,6 +265,7 @@ impl WarmTranscriber {
     pub(crate) fn model_id(&self) -> Option<TranscriptionModelId> {
         match &self.active {
             Some(Transcriber::Gguf(model)) => model.model_id(),
+            Some(Transcriber::TinyAsr(model)) => model.model_id(),
             Some(Transcriber::AppleSpeech(_)) => Some(TranscriptionModelId::AppleSpeech),
             None => None,
         }
@@ -248,6 +275,7 @@ impl WarmTranscriber {
     pub(crate) fn gguf_selection(&self) -> Option<&TranscriptionSelection> {
         match &self.active {
             Some(Transcriber::Gguf(model)) => model.selection(),
+            Some(Transcriber::TinyAsr(model)) => model.selection(),
             _ => None,
         }
     }

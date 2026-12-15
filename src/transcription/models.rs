@@ -30,6 +30,8 @@ pub use super::model_benchmarks::{BenchmarkRecord, benchmark};
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum TranscriptionModelId {
     #[default]
+    TinyAsrEnFa,
+    TinyAsrFa,
     ParakeetUnifiedEnglish,
     ParakeetV2,
     ParakeetV3,
@@ -92,6 +94,8 @@ impl TranscriptionModelId {
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
+            Self::TinyAsrEnFa => "tinyasr_en_fa",
+            Self::TinyAsrFa => "tinyasr_fa",
             Self::AppleSpeech => "apple_speech",
             Self::Custom(id) => id.as_str(),
         }
@@ -135,6 +139,8 @@ impl FromStr for TranscriptionModelId {
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
+            "tinyasr_en_fa" => Ok(Self::TinyAsrEnFa),
+            "tinyasr_fa" => Ok(Self::TinyAsrFa),
             "apple_speech" => Ok(Self::AppleSpeech),
             _ => CustomModelId::parse(value)
                 .map(Self::Custom)
@@ -184,7 +190,7 @@ impl Default for TranscriptionSelection {
     fn default() -> Self {
         Self {
             model: TranscriptionModelId::default(),
-            language: "en".into(),
+            language: AUTO_LANGUAGE.into(),
         }
     }
 }
@@ -256,12 +262,15 @@ pub(crate) fn choices_for_runtime(language: &str) -> Vec<ModelChoice> {
     use Recommendation::{Fastest, MostAccurate, Recommended, Vocabulary};
     use TranscriptionModelId::{
         CohereTranscribe2, GigaAmV3, IvritWhisperLargeV3Turbo, KbWhisperMedium, NbWhisperMedium,
-        ParakeetUnifiedEnglish, ParakeetV3, Qwen3Asr06B, Qwen3Asr17B, WhisperLargeV3Turbo,
+        ParakeetV3, Qwen3Asr06B, Qwen3Asr17B, TinyAsrEnFa, TinyAsrFa, WhisperLargeV3Turbo,
     };
     let choices: &[(TranscriptionModelId, Recommendation)] = match language {
-        AUTO_LANGUAGE => &[(WhisperLargeV3Turbo, Recommended), (Qwen3Asr06B, Fastest)],
+        AUTO_LANGUAGE => &[
+            (TinyAsrEnFa, Recommended),
+            (WhisperLargeV3Turbo, Vocabulary),
+        ],
         "en" => &[
-            (ParakeetUnifiedEnglish, Recommended),
+            (TinyAsrEnFa, Recommended),
             (CohereTranscribe2, MostAccurate),
             (WhisperLargeV3Turbo, Vocabulary),
         ],
@@ -284,7 +293,12 @@ pub(crate) fn choices_for_runtime(language: &str) -> Vec<ModelChoice> {
             (WhisperLargeV3Turbo, Recommended),
             (CohereTranscribe2, MostAccurate),
         ],
-        "tr" | "ms" | "fil" | "fa" | "mk" => &[(WhisperLargeV3Turbo, Recommended)],
+        "fa" => &[
+            (TinyAsrFa, Recommended),
+            (TinyAsrEnFa, Fastest),
+            (WhisperLargeV3Turbo, Vocabulary),
+        ],
+        "tr" | "ms" | "fil" | "mk" => &[(WhisperLargeV3Turbo, Recommended)],
         // FLEURS Hebrew test: 18.45% WER against stock Whisper's 29.69%.
         "he" => &[
             (IvritWhisperLargeV3Turbo, Recommended),
@@ -497,13 +511,33 @@ fn in_place(path: &Path) -> bool {
     models_dir().is_ok_and(|directory| !path.starts_with(directory))
 }
 
+pub(crate) fn tinyasr_companions() -> [&'static GgufArtifact; 3] {
+    [
+        &super::artifacts::TINYASR_VAD_ARTIFACT,
+        &super::artifacts::TINYASR_LID_ARTIFACT,
+        &super::artifacts::TINYASR_PARA_ARTIFACT,
+    ]
+}
+
+fn tinyasr_companions_installed() -> bool {
+    models_dir().is_ok_and(|directory| {
+        tinyasr_companions().iter().all(|artifact| {
+            fs::metadata(directory.join(artifact.local_name()))
+                .is_ok_and(|metadata| metadata.len() == artifact.bytes)
+        })
+    })
+}
+
 pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
     #[cfg(not(target_os = "macos"))]
     let _ = language;
     match &model.runtime {
-        ModelRuntime::Gguf(artifact) => model_path(model)
-            .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
-            .unwrap_or(false),
+        ModelRuntime::Gguf(artifact) => {
+            model_path(model)
+                .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
+                .unwrap_or(false)
+                && (artifact.architecture != "tinyasr" || tinyasr_companions_installed())
+        }
         #[cfg(target_os = "macos")]
         ModelRuntime::AppleSpeech => crate::apple_speech::AppleSpeech::is_ready(language),
         #[cfg(not(target_os = "macos"))]
@@ -537,6 +571,19 @@ pub fn verify_installed(model: &ModelDefinition, canceled: &AtomicBool) -> Resul
         return super::found_models::adopt_catalog(model, &path, canceled);
     }
     verify_installed_at(&path, model, canceled)?;
+    if let ModelRuntime::Gguf(artifact) = &model.runtime
+        && artifact.architecture == "tinyasr"
+    {
+        let directory = path.parent().expect("model directory");
+        for companion in tinyasr_companions() {
+            verify_artifact(
+                &directory.join(companion.local_name()),
+                companion,
+                "TinyASR support file",
+                canceled,
+            )?;
+        }
+    }
     Ok(path)
 }
 
@@ -750,6 +797,20 @@ pub fn download_with_stage_progress(
     } else {
         download_artifact(artifact, &model.name, canceled, downloaded_bytes, stage)?
     };
+    if artifact.architecture == "tinyasr" {
+        let progress = AtomicU64::new(0);
+        for companion in tinyasr_companions() {
+            check_canceled(canceled)?;
+            download_artifact(
+                companion,
+                "TinyASR support file",
+                canceled,
+                &progress,
+                stage,
+            )?;
+        }
+        downloaded_bytes.store(artifact.bytes, Ordering::Relaxed);
+    }
     // In the background, so an installed model activates at once even
     // offline. Until the detector lands, dictation and meetings keep their
     // level-only silence handling.
@@ -866,7 +927,7 @@ fn download_artifact(
     if let Err(error) = fetched {
         check_canceled(canceled)?;
         // The first line is the reason onboarding and Settings show.
-        let host = super::hf_endpoint::endpoint_host();
+        let host = crate::net::host(&url);
         bail!(
             "{error}\n\nCheck your connection, then retry, or choose a model file. \
              On a managed network, ask IT to allow downloads from {host} and \
@@ -930,9 +991,12 @@ pub fn recommended_selection(language: &str) -> TranscriptionSelection {
         .iter()
         .find(|choice| choice.recommendation == Recommendation::Recommended)
         .or_else(|| choices.first())
-        .map_or(TranscriptionModelId::ParakeetUnifiedEnglish, |choice| {
-            choice.model.id
-        });
+        .map_or(TranscriptionModelId::TinyAsrEnFa, |choice| choice.model.id);
+    let language = if model == TranscriptionModelId::TinyAsrEnFa && language == "en" {
+        AUTO_LANGUAGE
+    } else {
+        language
+    };
     TranscriptionSelection {
         model,
         language: language.into(),

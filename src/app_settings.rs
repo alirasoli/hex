@@ -457,6 +457,8 @@ pub struct AppSettings {
 
 /// Moves English dictation to the streaming English model once.
 const STREAMING_ENGLISH_MIGRATION: &str = "streaming-english-model";
+/// Moves every saved selection to the fork's TinyASR engine and models.
+const TINYASR_ENGINE_MIGRATION: &str = "tinyasr-engine";
 /// Annotate became a default feature: on for everyone once.
 #[cfg(hex_capture)]
 const ANNOTATE_DEFAULT_MIGRATION: &str = "annotate-on-by-default";
@@ -472,6 +474,7 @@ const SCREENSHOT_FREEZE_MIGRATION: &str = "screenshot-freeze-default";
 const ANOMALY_IDENTITY_MIGRATION: &str = "anomaly-hex-identity";
 const MIGRATIONS: &[&str] = &[
     STREAMING_ENGLISH_MIGRATION,
+    TINYASR_ENGINE_MIGRATION,
     #[cfg(hex_capture)]
     ANNOTATE_DEFAULT_MIGRATION,
     ANOMALY_IDENTITY_MIGRATION,
@@ -1052,6 +1055,10 @@ impl AppSettings {
         if !self.has_migration(STREAMING_ENGLISH_MIGRATION) {
             self.switch_english_to_streaming_model(installed);
             self.migrations.push(STREAMING_ENGLISH_MIGRATION.into());
+        }
+        if !self.has_migration(TINYASR_ENGINE_MIGRATION) {
+            self.transcription = TranscriptionSelection::default();
+            self.migrations.push(TINYASR_ENGINE_MIGRATION.into());
         }
         if !self.has_migration(MEETING_RETENTION_DEFAULT_MIGRATION) {
             if self.meetings.retention == Some(MeetingRetention::Forever) {
