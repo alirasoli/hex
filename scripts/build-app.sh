@@ -69,12 +69,18 @@ for name in HEX_LOCAL_BUILD HEX_TEST_BUILD HEX_COMMIT HEX_BUILD_CHANNEL; do
   fi
 done
 # The helper's embedded Info.plist names Hex, not Scrawl.
+target_arg=
+binary_dir="$root/target/release"
+if [ -n "${HEX_CARGO_TARGET:-}" ]; then
+  target_arg="--target $HEX_CARGO_TARGET"
+  binary_dir="$root/target/$HEX_CARGO_TARGET/release"
+fi
 SCRAWL_HELPER_PLIST="$root/packaging/macos/scrawl-helper-Info.plist" \
-  cargo build --locked --release ${env_args[@]+"${env_args[@]}"} --manifest-path "$root/Cargo.toml" >&2
+  cargo build --locked --release $target_arg ${env_args[@]+"${env_args[@]}"} --manifest-path "$root/Cargo.toml" >&2
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$bundle/Contents/Library"
-cp "$root/target/release/hex" "$executable"
-cp "$root/target/release/scrawl-helper" "$bundle/Contents/MacOS/scrawl-helper"
+cp "$binary_dir/hex" "$executable"
+cp "$binary_dir/scrawl-helper" "$bundle/Contents/MacOS/scrawl-helper"
 cp "$root/app/Info.plist" "$bundle/Contents/Info.plist"
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$bundle/Contents/Resources/"
 HEX_VERSION="$version" HEX_BUILD_NUMBER="$build_number" HEX_TEAM_ID="$team_id" HEX_CODESIGN_IDENTITY="${identity#-}" HEX_SKIP_INSTALL_SCRIPT=1 \
