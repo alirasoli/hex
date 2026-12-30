@@ -1490,4 +1490,8 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Suggested", "Önerilen"),
     ("Recent", "Son kullanılanlar"),
     ("Search sessions…", "Oturumlarda ara…"),
+    ("TinyASR", "TinyASR"),
+    ("A small model for 75 languages, downloading only each language's pack", "75 dil için küçük bir model; yalnızca her dilin paketini indirir"),
+    ("{model} needs Labs › TinyASR, so Hex uses {fallback} until you turn it on or choose another model", "{model} için Labs › TinyASR gerekli; bu nedenle bunu açana veya başka bir model seçene kadar Hex {fallback} kullanır"),
+    ("Offer TinyASR, a small multilingual speech model with on-device language detection, in the speech model list", "Konuşma modeli listesinde, cihaz üzerinde dil algılama özellikli küçük çok dilli konuşma modeli TinyASR'ı sunun"),
 ];

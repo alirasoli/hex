@@ -110,6 +110,7 @@ pub enum ModelRuntime {
     /// A GGUF file: the catalog's pinned artifact, or an import's own.
     Gguf(Cow<'static, GgufArtifact>),
     AppleSpeech,
+    TinyAsr,
 }
 
 impl From<transcribe_cpp::AllowedLanguages> for AutoLanguages {
@@ -171,21 +172,34 @@ impl GgufArtifact {
 impl ModelDefinition {
     /// A catalog GGUF model, or an import that is on, present, and unchanged.
     pub fn available(&self) -> bool {
-        self.available_where(crate::labs::k_quant_models(), crate::labs::parakeet_ultra())
+        self.available_where(
+            crate::labs::k_quant_models(),
+            crate::labs::parakeet_ultra(),
+            crate::labs::tiny_asr(),
+        )
     }
 
     /// [`available`] against `k_quants` and `parakeet_ultra` rather than this
     /// process's Labs switches (Smaller model files, Parakeet Ultra), so a
     /// test or `hex settings apply` can decide them from settings.
-    pub(crate) fn available_where(&self, k_quants: bool, parakeet_ultra: bool) -> bool {
+    pub(crate) fn available_where(
+        &self,
+        k_quants: bool,
+        parakeet_ultra: bool,
+        tiny_asr: bool,
+    ) -> bool {
         match (&self.runtime, self.id) {
             (ModelRuntime::AppleSpeech, _) => false,
+            (ModelRuntime::TinyAsr, TranscriptionModelId::TinyAsr) => {
+                tiny_asr && cfg!(target_os = "macos")
+            }
             (ModelRuntime::Gguf(_), TranscriptionModelId::Custom(id)) => {
                 super::custom_models::usable(id)
                     && (!super::custom_models::uses_k_quants(id) || k_quants)
             }
             (ModelRuntime::Gguf(_), TranscriptionModelId::ParakeetUltra) => parakeet_ultra,
             (ModelRuntime::Gguf(_), _) => true,
+            _ => false,
         }
     }
 
@@ -206,6 +220,9 @@ impl ModelDefinition {
             TranscriptionModelId::Nemotron35Asr => NEMOTRON_3_5_LOCALES
                 .iter()
                 .find_map(|(code, locale)| (*code == language).then_some(*locale))
+                .unwrap_or(language),
+            TranscriptionModelId::TinyAsr => super::tinyasr_catalog::route(language)
+                .map(|route| route.code)
                 .unwrap_or(language),
             _ => language,
         }
@@ -285,10 +302,13 @@ impl ModelDefinition {
         if !self.supports_language_detection {
             return AutoLanguages::None;
         }
-        match self.architecture() {
-            Some("whisper" | "qwen3_asr" | "cohere_v2") => AutoLanguages::Pick,
-            Some("parakeet" | "granite_speech5_ctc") => AutoLanguages::Script,
-            _ => AutoLanguages::None,
+        match &self.runtime {
+            ModelRuntime::TinyAsr => AutoLanguages::Pick,
+            _ => match self.architecture() {
+                Some("whisper" | "qwen3_asr" | "cohere_v2") => AutoLanguages::Pick,
+                Some("parakeet" | "granite_speech5_ctc") => AutoLanguages::Script,
+                _ => AutoLanguages::None,
+            },
         }
     }
 
@@ -312,6 +332,12 @@ impl ModelDefinition {
                 format!("{:.1} GB", artifact.bytes as f64 / 1_000_000_000.0)
             }
             ModelRuntime::Gguf(artifact) => format!("{} MB", artifact.bytes / 1_000_000),
+            ModelRuntime::TinyAsr => format!(
+                "~{} MB",
+                self.download_bytes()
+                    .unwrap_or(super::tinyasr_catalog::MAX_DOWNLOAD_BYTES)
+                    / 1_000_000
+            ),
         }
     }
 
@@ -323,7 +349,7 @@ impl ModelDefinition {
             ModelRuntime::Gguf(artifact) => {
                 super::readiness::vocabulary_use_for_architecture(artifact.architecture)
             }
-            ModelRuntime::AppleSpeech => VocabularyUse::None,
+            ModelRuntime::AppleSpeech | ModelRuntime::TinyAsr => VocabularyUse::None,
         }
     }
 
@@ -377,13 +403,21 @@ impl ModelDefinition {
     /// Transcribe 1, GigaAM, Granite, and Apple Speech detect the language
     /// without saying which.
     pub fn reports_language(&self) -> bool {
-        self.architecture()
-            .is_some_and(super::readiness::reports_language_for_architecture)
+        matches!(self.runtime, ModelRuntime::TinyAsr)
+            || self
+                .architecture()
+                .is_some_and(super::readiness::reports_language_for_architecture)
     }
 
     pub fn download_bytes(&self) -> Option<u64> {
+        self.download_bytes_for(self.default_language())
+    }
+
+    /// The download for `language`, which TinyASR sizes by the pack it routes to.
+    pub fn download_bytes_for(&self, language: &str) -> Option<u64> {
         match &self.runtime {
             ModelRuntime::Gguf(artifact) => Some(artifact.bytes),
+            ModelRuntime::TinyAsr => Some(super::tinyasr_store::download_bytes(language)),
             ModelRuntime::AppleSpeech => None,
         }
     }
@@ -723,6 +757,17 @@ pub const MODELS: &[ModelDefinition] = &[
         // its seven languages it hears, so it is offered under Auto even
         // though its pinned file leaves stt.capability.lang_detect off.
         accepts_language_hint: false,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::TinyAsr,
+        name: text("TinyASR"),
+        realtime: "On device",
+        word_error_rate: None,
+        streams: true,
+        runtime: ModelRuntime::TinyAsr,
+        languages: languages(super::tinyasr_catalog::LANGUAGES),
+        accepts_language_hint: true,
         supports_language_detection: true,
     },
     ModelDefinition {

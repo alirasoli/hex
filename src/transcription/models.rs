@@ -52,6 +52,7 @@ pub enum TranscriptionModelId {
     NbWhisperMedium,
     KbWhisperMedium,
     GraniteSpeech5,
+    TinyAsr,
     AppleSpeech,
     Custom(CustomModelId),
 }
@@ -94,6 +95,7 @@ impl TranscriptionModelId {
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
+            Self::TinyAsr => "tiny_asr",
             Self::AppleSpeech => "apple_speech",
             Self::Custom(id) => id.as_str(),
         }
@@ -107,7 +109,7 @@ impl TranscriptionModelId {
     /// saved choice of one stays saved while it can't run, and the listener
     /// runs a fallback (`custom_models::runnable`).
     pub const fn is_labs_gated(self) -> bool {
-        matches!(self, Self::Custom(_) | Self::ParakeetUltra)
+        matches!(self, Self::Custom(_) | Self::ParakeetUltra | Self::TinyAsr)
     }
 }
 
@@ -138,6 +140,7 @@ impl FromStr for TranscriptionModelId {
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
+            "tiny_asr" => Ok(Self::TinyAsr),
             "apple_speech" => Ok(Self::AppleSpeech),
             _ => CustomModelId::parse(value)
                 .map(Self::Custom)
@@ -415,6 +418,7 @@ pub fn validate(selection: &TranscriptionSelection) -> Result<ModelRef> {
         selection,
         crate::labs::k_quant_models(),
         crate::labs::parakeet_ultra(),
+        crate::labs::tiny_asr(),
     )
 }
 
@@ -425,12 +429,13 @@ pub(crate) fn validate_where(
     selection: &TranscriptionSelection,
     k_quants: bool,
     parakeet_ultra: bool,
+    tiny_asr: bool,
 ) -> Result<ModelRef> {
     if !is_known_language(&selection.language) {
         bail!("unsupported transcription language: {}", selection.language);
     }
     let model = definition(selection.model);
-    if !model.available_where(k_quants, parakeet_ultra) {
+    if !model.available_where(k_quants, parakeet_ultra, tiny_asr) {
         bail!("{} is unavailable", model.name);
     }
     if !model.supports_language(&selection.language) {
@@ -514,6 +519,7 @@ pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
         ModelRuntime::Gguf(artifact) => model_path(model)
             .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
             .unwrap_or(false),
+        ModelRuntime::TinyAsr => super::tinyasr_store::is_installed(language),
         #[cfg(target_os = "macos")]
         ModelRuntime::AppleSpeech => crate::apple_speech::AppleSpeech::is_ready(language),
         #[cfg(not(target_os = "macos"))]
@@ -521,9 +527,13 @@ pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
     }
 }
 
-pub fn is_verified(model: &ModelDefinition) -> bool {
+/// Whether the model's files are installed and verified for `language`.
+pub fn is_verified_for(model: &ModelDefinition, language: &str) -> bool {
     if let TranscriptionModelId::Custom(id) = model.id {
         return super::custom_models::status(id) == super::custom_models::Status::Ready;
+    }
+    if matches!(model.runtime, ModelRuntime::TinyAsr) {
+        return super::tinyasr_store::is_installed(language);
     }
     let Ok(path) = model_path(model) else {
         return false;
@@ -537,9 +547,22 @@ pub fn is_verified(model: &ModelDefinition) -> bool {
 pub use super::readiness::{is_ready, needs_check};
 
 pub fn verify_installed(model: &ModelDefinition, canceled: &AtomicBool) -> Result<PathBuf> {
+    verify_installed_for(model, model.default_language(), canceled)
+}
+
+/// [`verify_installed`] for a selection's language (TinyASR packs are per
+/// language).
+pub fn verify_installed_for(
+    model: &ModelDefinition,
+    language: &str,
+    canceled: &AtomicBool,
+) -> Result<PathBuf> {
     check_canceled(canceled)?;
     if let TranscriptionModelId::Custom(id) = model.id {
         return super::custom_models::verify(id, canceled);
+    }
+    if matches!(model.runtime, ModelRuntime::TinyAsr) {
+        return super::tinyasr_store::verify_installed(language, canceled);
     }
     let path = model_path(model)?;
     // Receipts for found files live with Hex, never beside the file.
@@ -574,6 +597,9 @@ fn verify_installed_at(path: &Path, model: &ModelDefinition, canceled: &AtomicBo
 pub fn remove_installed(model: &ModelDefinition) -> Result<()> {
     if let TranscriptionModelId::Custom(id) = model.id {
         return super::custom_models::remove(id);
+    }
+    if matches!(model.runtime, ModelRuntime::TinyAsr) {
+        return super::tinyasr_store::remove_installed();
     }
     if !model.runtime.is_gguf() {
         bail!("{} is managed by macOS and cannot be deleted", model.name);
@@ -652,7 +678,7 @@ fn set_aside(file: &Path) -> std::io::Result<()> {
 }
 
 /// Moves `from` over `to`, setting a mapped `to` aside first.
-fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(super) fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
     match fs::rename(from, to) {
         Err(error) if is_mapped(&error) && to.exists() => {
             set_aside(to)?;
@@ -671,7 +697,7 @@ pub fn delete_set_aside() {
     }
 }
 
-fn delete_set_aside_in(directory: &Path) {
+pub(super) fn delete_set_aside_in(directory: &Path) {
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
@@ -689,7 +715,11 @@ fn delete_set_aside_in(directory: &Path) {
 /// Takes the models folder's download lock. While another process holds it
 /// (`hex model install` in a terminal, or another Hex), `waiting` hears every
 /// attempt, so a caller can report that process's progress.
-fn lock_downloads(directory: &Path, canceled: &AtomicBool, waiting: impl Fn()) -> Result<File> {
+pub(super) fn lock_downloads(
+    directory: &Path,
+    canceled: &AtomicBool,
+    waiting: impl Fn(),
+) -> Result<File> {
     let lock = File::create(directory.join(".download.lock"))?;
     loop {
         check_canceled(canceled)?;
@@ -735,6 +765,7 @@ pub fn download_with_progress(
 ) -> Result<PathBuf> {
     download_with_stage_progress(
         model,
+        model.default_language(),
         canceled,
         downloaded_bytes,
         &AtomicU8::new(ModelPreparationStage::Downloading as u8),
@@ -743,10 +774,18 @@ pub fn download_with_progress(
 
 pub fn download_with_stage_progress(
     model: &ModelDefinition,
+    language: &str,
     canceled: &AtomicBool,
     downloaded_bytes: &AtomicU64,
     stage: &AtomicU8,
 ) -> Result<PathBuf> {
+    if matches!(model.runtime, ModelRuntime::TinyAsr) {
+        super::tinyasr_store::download(language, canceled, downloaded_bytes, stage)?;
+        if !speech_detector_installed() {
+            crate::transcription::speech_detector::start_download();
+        }
+        return models_dir();
+    }
     let ModelRuntime::Gguf(artifact) = &model.runtime else {
         bail!("{} is installed and managed by macOS", model.name);
     };
@@ -1009,7 +1048,7 @@ fn write_artifact_receipt(path: &Path, artifact: &GgufArtifact) -> Result<()> {
     write_json_atomically(&verification_receipt_path(path), &receipt)
 }
 
-fn check_canceled(canceled: &AtomicBool) -> Result<()> {
+pub(super) fn check_canceled(canceled: &AtomicBool) -> Result<()> {
     if canceled.load(Ordering::Relaxed) {
         bail!("model download canceled");
     }
@@ -1171,6 +1210,83 @@ mod tests {
             crate::labs::Feature::BenchmarkDetails
                 .off_refusal(&settings)
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn tiny_asr_is_labs_gated_and_routes_each_language_to_its_pack() {
+        let tiny = definition(TranscriptionModelId::TinyAsr);
+        assert_eq!(
+            tiny.available(),
+            crate::labs::tiny_asr() && cfg!(target_os = "macos")
+        );
+        assert!(tiny.id.is_labs_gated());
+        assert!(tiny.streams);
+        assert!(tiny.accepts_language_hint);
+        assert!(tiny.supports_language_detection);
+        assert!(tiny.supports_language(AUTO_LANGUAGE));
+        assert_eq!(
+            tiny.auto_languages(),
+            crate::transcription::models::AutoLanguages::Pick
+        );
+        assert!(tiny.reports_language());
+        assert_eq!(tiny.vocabulary_use(), VocabularyUse::None);
+        assert!(!tiny.supports_language("mt"));
+        assert!(!tiny.supports_language("fil"));
+        assert!(!tiny.supports_language("ca"));
+        for language in crate::transcription::tinyasr_catalog::LANGUAGES {
+            assert!(tiny.supports_language(language), "{language}");
+        }
+        assert_eq!(tiny.runtime_language("en"), "en");
+        assert_eq!(tiny.runtime_language("ku"), "ku-Kurmanji");
+        assert_eq!(tiny.runtime_language("zh"), "zh-Hans");
+        assert_eq!(tiny.runtime_language("no"), "no-Bokmål");
+        assert_eq!(tiny.runtime_language("nn"), "no-Nynorsk");
+        assert_eq!(tiny.runtime_language("uz"), "uz-Latn");
+        assert_eq!(tiny.runtime_language("sr"), "sr");
+        // English and Russian share the default pack, while Japanese is its own.
+        let shared = tiny.download_bytes_for("en").unwrap();
+        assert_eq!(tiny.download_bytes_for("ru"), Some(shared));
+        let japanese = tiny.download_bytes_for("ja").unwrap();
+        assert_ne!(shared, japanese);
+        assert_eq!(tiny.download_bytes(), Some(shared));
+        assert!(tiny.size_label().ends_with(" MB"));
+
+        let selection = TranscriptionSelection {
+            model: TranscriptionModelId::TinyAsr,
+            language: AUTO_LANGUAGE.into(),
+        };
+        if cfg!(target_os = "macos") {
+            assert!(validate_where(&selection, true, false, true).is_ok());
+            assert!(validate_where(&selection, true, false, false).is_err());
+        }
+        assert!(validate_where(&selection, true, false, false).is_err());
+        let unsupported = TranscriptionSelection {
+            model: TranscriptionModelId::TinyAsr,
+            language: "mt".into(),
+        };
+        assert!(validate_where(&unsupported, true, false, true).is_err());
+        for language in [AUTO_LANGUAGE, "en", "de"] {
+            assert!(
+                choices_for_runtime(language)
+                    .iter()
+                    .all(|choice| choice.model.id != tiny.id),
+                "TinyASR is never recommended ({language})"
+            );
+        }
+        let saved = TranscriptionSelection {
+            model: tiny.id,
+            language: "en".into(),
+        };
+        assert!(validate_saved(&saved).is_ok());
+        let settings = crate::app_settings::AppSettings {
+            transcription: saved,
+            ..Default::default()
+        };
+        assert!(
+            crate::labs::Feature::TinyAsr
+                .off_refusal(&settings)
+                .is_some()
         );
     }
 
@@ -1442,7 +1558,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech => None,
+                ModelRuntime::AppleSpeech | ModelRuntime::TinyAsr => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1481,7 +1597,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech => None,
+                ModelRuntime::AppleSpeech | ModelRuntime::TinyAsr => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1509,12 +1625,17 @@ mod tests {
             .filter(|model| model.streams)
             .map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.variant.to_string(),
+                ModelRuntime::TinyAsr => "tinyasr".to_string(),
                 ModelRuntime::AppleSpeech => panic!("a streaming model has a GGUF artifact"),
             })
             .collect::<Vec<_>>();
         assert_eq!(
             streaming,
-            ["unified-en-0.6b", "nemotron-3.5-asr-streaming-0.6b"]
+            [
+                "unified-en-0.6b",
+                "nemotron-3.5-asr-streaming-0.6b",
+                "tinyasr"
+            ]
         );
     }
 
@@ -1586,6 +1707,7 @@ mod tests {
             (TranscriptionModelId::GigaAmV3, "gigaam_v3"),
             (TranscriptionModelId::NbWhisperMedium, "nb_whisper_medium"),
             (TranscriptionModelId::KbWhisperMedium, "kb_whisper_medium"),
+            (TranscriptionModelId::TinyAsr, "tiny_asr"),
             (TranscriptionModelId::AppleSpeech, "apple_speech"),
         ] {
             assert_eq!(id.as_str(), name);
@@ -2096,7 +2218,7 @@ mod tests {
         // A file at the pinned size is installed, but not ready until Hex
         // has checked it once and written the receipt.
         assert!(is_installed(&model, "en"));
-        assert!(!is_verified(&model));
+        assert!(!is_verified_for(&model, model.default_language()));
         assert!(!is_ready(&model, "en"));
         write_verification_receipt(&path, &model).unwrap();
         assert!(is_ready(&model, "en"));

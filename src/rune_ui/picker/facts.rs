@@ -80,7 +80,7 @@ fn state(ui: &Ui, def: &ModelDefinition, language: &str) -> State {
     let language = def.language_for(language);
     let installed = ui.picker.installed(def, language);
     let ready = ui.picker.ready(def, language);
-    if let Some((label, fraction)) = picker::preparation(ui, def) {
+    if let Some((label, fraction)) = picker::preparation(ui, def, language) {
         State::Preparing { label, fraction }
     } else if picker::transcription_selection_is_active(&ui.settings.transcription, def, ready)
         && ui.settings.transcription.language == language
@@ -197,7 +197,7 @@ pub(super) fn reads_vocabulary(ui: &Ui, def: &ModelDefinition) -> bool {
 pub(super) fn size_text(def: &ModelDefinition) -> String {
     match def.runtime {
         ModelRuntime::AppleSpeech => tr("Managed by macOS").into(),
-        ModelRuntime::Gguf(_) => def.size_label(),
+        ModelRuntime::Gguf(_) | ModelRuntime::TinyAsr => def.size_label(),
     }
 }
 
@@ -234,6 +234,7 @@ pub(super) fn blurb(def: &ModelDefinition) -> &'static str {
         M::NbWhisperMedium => tr("Whisper, tuned for Norwegian by its National Library"),
         M::KbWhisperMedium => tr("Whisper, tuned for Swedish by its National Library"),
         M::GraniteSpeech5 => tr("IBM's model for seven languages, with punctuation"),
+        M::TinyAsr => tr("A small model for 75 languages, downloading only each language's pack"),
         M::AppleSpeech => tr("Apple's speech recognition, kept up to date by macOS"),
         M::Custom(_) => "",
     }

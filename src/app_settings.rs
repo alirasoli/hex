@@ -615,6 +615,7 @@ impl KeyboardModelChoice {
             crate::transcription::models::ModelRuntime::AppleSpeech => {
                 Err(eyre!("{} can't be switched to by input source", model.name))
             }
+            crate::transcription::models::ModelRuntime::TinyAsr => Ok(()),
         }
     }
 }

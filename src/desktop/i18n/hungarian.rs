@@ -1490,4 +1490,8 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Suggested", "Javasolt"),
     ("Recent", "Legutóbbi"),
     ("Search sessions…", "Munkamenetek keresése…"),
+    ("TinyASR", "TinyASR"),
+    ("A small model for 75 languages, downloading only each language's pack", "Kis modell 75 nyelvhez, amely csak az adott nyelv csomagját tölti le"),
+    ("{model} needs Labs › TinyASR, so Hex uses {fallback} until you turn it on or choose another model", "{model} a Labs › TinyASR lehetőséget igényli, ezért a Hex a(z) {fallback} modellt használja, amíg be nem kapcsolja, vagy nem választ másik modellt"),
+    ("Offer TinyASR, a small multilingual speech model with on-device language detection, in the speech model list", "A TinyASR, egy kis többnyelvű beszédmodell eszközön belüli nyelvfelismeréssel, felajánlása a beszédmodell-listában"),
 ];

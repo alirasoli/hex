@@ -2327,6 +2327,7 @@ mod tests {
             crate::transcription::models::definition(
                 crate::transcription::models::TranscriptionModelId::ParakeetV2,
             ),
+            "en",
             preparing.clone(),
             &AtomicBool::new(false),
             preparer,
@@ -2365,6 +2366,7 @@ mod tests {
             crate::transcription::models::definition(
                 crate::transcription::models::TranscriptionModelId::ParakeetV2,
             ),
+            "en",
             Arc::new(AtomicBool::new(true)),
             &AtomicBool::new(false),
             preparer,
