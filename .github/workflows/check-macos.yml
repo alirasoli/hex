@@ -5,6 +5,7 @@ name: Check macOS
 # commit and publish nothing until it passes, and anyone can run it by hand.
 # Pull requests only compile (compile.yml).
 on:
+  pull_request:
   workflow_call:
     inputs:
       sha:
