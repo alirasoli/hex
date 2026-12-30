@@ -57,15 +57,15 @@ impl ModelSlot {
         }
     }
 
-    /// Unloads a loaded GGUF model, freeing its memory while remembering its
-    /// selection and streaming capability to reload. Apple Speech stays loaded
-    /// because it holds no model weights of Hex's.
+    /// Unloads a loaded GGUF or TinyASR model, freeing its memory while
+    /// remembering its selection and streaming capability to reload. Apple
+    /// Speech stays loaded because it holds no model weights of Hex's.
     pub(super) fn park(&mut self) -> Option<TranscriptionSelection> {
         let Self::Loaded(model) = self else {
             return None;
         };
         let selection = model.gguf_selection()?.clone();
-        let streams = model.stream_options().is_some();
+        let streams = model.streams_now();
         let model_streams = streams_somewhere(model, &selection);
         *self = Self::Parked {
             selection: selection.clone(),
@@ -106,7 +106,7 @@ impl ModelSlot {
                 HeldState::Loaded {
                     selection,
                     backend,
-                    streams: model.stream_options().is_some(),
+                    streams: model.streams_now(),
                     model_streams,
                 }
             }

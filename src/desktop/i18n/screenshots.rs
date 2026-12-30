@@ -110,6 +110,7 @@ pub(super) fn entries(
             super::remote_transcription::FRENCH,
             super::models_dev::FRENCH,
             super::capture_intro::FRENCH,
+            super::tinyasr::FRENCH,
         ],
         Language::Portuguese => &[
             PORTUGUESE,
@@ -196,6 +197,7 @@ pub(super) fn entries(
             super::remote_transcription::PORTUGUESE,
             super::models_dev::PORTUGUESE,
             super::capture_intro::PORTUGUESE,
+            super::tinyasr::PORTUGUESE,
         ],
         Language::Russian => &[
             RUSSIAN,
@@ -282,6 +284,7 @@ pub(super) fn entries(
             super::remote_transcription::RUSSIAN,
             super::models_dev::RUSSIAN,
             super::capture_intro::RUSSIAN,
+            super::tinyasr::RUSSIAN,
         ],
         Language::Hungarian => &[
             HUNGARIAN,

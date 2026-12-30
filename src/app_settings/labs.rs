@@ -261,6 +261,8 @@ pub struct LabsSettings {
     pub benchmark_details: bool,
     /// Parakeet Ultra joins the Local transcription picker (issue 648).
     pub parakeet_ultra: bool,
+    /// TinyASR joins the catalog (Labs › TinyASR).
+    pub tiny_asr: bool,
     /// Menu, Pause, and Scroll Lock may be shortcut keys (Linux, issue 767).
     pub standalone_special_keys: bool,
     pub history_stats: bool,
@@ -843,6 +845,7 @@ impl Default for LabsSettings {
             double_tap_modifiers: false,
             benchmark_details: false,
             parakeet_ultra: false,
+            tiny_asr: false,
             standalone_special_keys: false,
             history_stats: false,
             history_stats_strip: false,

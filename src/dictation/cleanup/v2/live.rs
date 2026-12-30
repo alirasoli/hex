@@ -68,7 +68,7 @@ pub(super) fn schema_at(folder: &Path) -> Result<u64, String> {
 pub(super) fn asr(model: crate::transcription::models::TranscriptionModelId) -> v3::config::Asr {
     use crate::transcription::models::{ModelRuntime, definition};
     match &definition(model).runtime {
-        ModelRuntime::AppleSpeech => v3::config::Asr::Apple,
+        ModelRuntime::AppleSpeech | ModelRuntime::TinyAsr => v3::config::Asr::Apple,
         ModelRuntime::Gguf(artifact) if artifact.architecture == "parakeet" => {
             v3::config::Asr::Parakeet
         }

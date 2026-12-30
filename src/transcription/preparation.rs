@@ -209,14 +209,26 @@ fn prepare_selection(
     };
     (|| -> color_eyre::Result<()> {
         let model = crate::transcription::models::validate(selection)?;
-        if model.runtime.is_gguf() {
+        if model.runtime.is_gguf() || matches!(model.runtime, super::models::ModelRuntime::TinyAsr)
+        {
             if installed_only {
                 ModelPreparationStage::Verifying.store(stage);
-                crate::transcription::models::verify_installed(&model, canceled)?;
-                progress.store(model.download_bytes().unwrap_or(0), Ordering::Relaxed);
+                crate::transcription::models::verify_installed_for(
+                    &model,
+                    &selection.language,
+                    canceled,
+                )?;
+                progress.store(
+                    model.download_bytes_for(&selection.language).unwrap_or(0),
+                    Ordering::Relaxed,
+                );
             } else {
                 crate::transcription::models::download_with_stage_progress(
-                    &model, canceled, progress, stage,
+                    &model,
+                    &selection.language,
+                    canceled,
+                    progress,
+                    stage,
                 )?;
             }
         }

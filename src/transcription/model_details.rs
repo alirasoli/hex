@@ -19,6 +19,8 @@ pub struct ModelDetails {
     pub published: &'static [(&'static str, f64)],
     /// How the published figures were made, and what is unknown about them.
     pub published_conditions: &'static str,
+    /// Whether Hex has so far run it only on Linux (Vulkan).
+    pub experimental: bool,
 }
 
 const PARAKEET_ULTRA: ModelDetails = ModelDetails {
@@ -67,6 +69,7 @@ const PARAKEET_ULTRA: ModelDetails = ModelDetails {
     published_conditions: "FLEURS test · Q8_0 · CUDA · batch 8 · each language's hint · \
                            no timestamps · transcribe.cpp 021aa17d · the benchmark file's \
                            digest, dataset revision, and scorer versions unknown",
+    experimental: true,
 };
 
 const ORUKEET: ModelDetails = ModelDetails {
@@ -123,6 +126,7 @@ const ORUKEET: ModelDetails = ModelDetails {
     published_conditions: "FLEURS test · Q8_0 · CUDA · batch 8 · each language's hint · \
                            no timestamps · transcribe.cpp 37273409 · the benchmark file's \
                            digest, dataset revision, and scorer versions unknown",
+    experimental: true,
 };
 
 const FLUID_SPEECH_PRO: ModelDetails = ModelDetails {
@@ -172,6 +176,23 @@ const FLUID_SPEECH_PRO: ModelDetails = ModelDetails {
                            only 10.2% WER on EdAcc's 600 accented-English clips against the \
                            .nemo's 10.1%. The card publishes no FLEURS English figure. Dataset \
                            revisions, normalization, and scorer versions unknown",
+    experimental: true,
+};
+
+const TINYASR: ModelDetails = ModelDetails {
+    attribution: "TinyASR by Telegram Messenger, with its tinylid language identifier and \
+                  tinypar formatter. Apache License 2.0.",
+    source_url: super::tinyasr_catalog::SOURCE_URL,
+    license_url: "https://www.apache.org/licenses/LICENSE-2.0",
+    notice: "Hex vendors tinyasr from https://github.com/dkaraush/tinyasr at commit \
+             c2e03f26442ab2e4b9e14c3919a85eede2f86d84. Language packs, tinylid, tinypar, and \
+             Silero VAD are downloaded from https://huggingface.co/TelegramMessenger/TinyASR at \
+             revision 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239. The weights were not retrained \
+             or fine-tuned by Hex.",
+    peak_memory: None,
+    published: &[],
+    published_conditions: "",
+    experimental: false,
 };
 
 pub fn details(id: TranscriptionModelId) -> Option<&'static ModelDetails> {
@@ -179,6 +200,7 @@ pub fn details(id: TranscriptionModelId) -> Option<&'static ModelDetails> {
         TranscriptionModelId::ParakeetUltra => Some(&PARAKEET_ULTRA),
         TranscriptionModelId::Orukeet => Some(&ORUKEET),
         TranscriptionModelId::FluidSpeechPro => Some(&FLUID_SPEECH_PRO),
+        TranscriptionModelId::TinyAsr => Some(&TINYASR),
         _ => None,
     }
 }
@@ -265,5 +287,23 @@ mod tests {
                 .contains("Converted to a transcribe.cpp GGUF (Q8_0) by TalkMate")
         );
         assert!(fluid.peak_memory.is_none());
+    }
+
+    #[test]
+    fn tinyasr_details_credit_apache_source_and_pinned_models() {
+        let tiny = details(TranscriptionModelId::TinyAsr).unwrap();
+        assert!(tiny.attribution.contains("TinyASR by Telegram Messenger"));
+        assert!(tiny.attribution.contains("Apache License 2.0"));
+        assert!(tiny.source_url.contains("github.com/dkaraush/tinyasr"));
+        assert!(
+            tiny.notice
+                .contains("c2e03f26442ab2e4b9e14c3919a85eede2f86d84")
+        );
+        assert!(
+            tiny.notice
+                .contains("0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239")
+        );
+        assert!(tiny.published.is_empty());
+        assert!(!tiny.experimental);
     }
 }

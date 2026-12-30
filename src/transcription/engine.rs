@@ -18,7 +18,7 @@ pub(crate) mod pause_casing;
 mod pause_chunks;
 mod pause_seams;
 mod slot;
-mod streaming;
+pub(crate) mod streaming;
 mod yielding;
 
 pub(crate) use held_model::{
@@ -1351,10 +1351,8 @@ impl Worker {
         commands: &Receiver<Command>,
         next: &mut VecDeque<Command>,
     ) {
-        let options = self
-            .model()
-            .and_then(|model| model.stream_options().cloned());
-        let Some(options) = options else {
+        let can_stream = self.model().is_some_and(|model| model.streams_now());
+        if !can_stream {
             let loaded = self.slot.model().is_some();
             let model_streams = self.slot.model().and_then(|model| {
                 let selection = model.gguf_selection()?;
@@ -1374,7 +1372,7 @@ impl Worker {
                 ),
             }
             return;
-        };
+        }
         self.running.enter(cancel);
         let begun = Instant::now();
         let mut stats = FeedStats::default();
@@ -1385,7 +1383,7 @@ impl Worker {
         let trailing_silence = stream_trailing_silence(model);
         let closing_mark = stream_requires_closing_mark(model);
         let opening_slack = stream_opening_slack(model);
-        let ended = model.with_stream(&options, cancel, |stream| {
+        let ended = model.with_stream_feed(cancel, |stream| {
             let mut capped = PauseCap::new(stream, trailing_silence)
                 .ignoring_head(head_ignored)
                 .opening_slack(opening_slack);
@@ -1473,17 +1471,14 @@ impl Worker {
         if cancel.is_cancelled() {
             return;
         }
-        let options = self
-            .model()
-            .and_then(|model| model.stream_options().cloned());
-        let Some(options) = options else {
+        if !self.model().is_some_and(|model| model.streams_now()) {
             return;
-        };
+        }
         self.running.enter(cancel);
         let Some(model) = self.slot.model_mut() else {
             return;
         };
-        let ended = model.with_stream(&options, cancel, |stream| {
+        let ended = model.with_stream_feed(cancel, |stream| {
             drive_yielding(id, stream, commands, yielding, next)
         });
         match ended {

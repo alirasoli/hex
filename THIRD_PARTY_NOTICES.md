@@ -8,6 +8,26 @@ weights, renaming and re-laying-out tensors, and stores them at reduced numeric
 precision (Q8_0, Q5_0, or F32 where noted); no model was retrained or fine-tuned
 by Hex. Hex downloads every model on demand and does not ship the weights.
 
+## TinyASR and TinyLID
+
+TinyASR, with its built-in tinylid language identifier and tinypar formatter,
+by Telegram Messenger. Apache License 2.0. Hex vendors the `tinyasr` source
+and its built-in `tinylid` module from
+https://github.com/dkaraush/tinyasr at commit
+c2e03f26442ab2e4b9e14c3919a85eede2f86d84 and keeps the license text in
+`third_party/tinyasr/LICENSE`. While Labs › TinyASR is on, Hex downloads per-language
+`.tzf` packs, `tinylid.bin`, `tinypar.tpar`, and `silero_vad.onnx` (gzipped)
+from https://huggingface.co/TelegramMessenger/TinyASR at revision
+0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239; it does not ship the weights. The
+weights were not retrained or fine-tuned by Hex. The Silero VAD ONNX weights are
+by Silero under the MIT License.
+
+License: https://www.apache.org/licenses/LICENSE-2.0
+
+Upstream: https://github.com/dkaraush/tinyasr
+
+Models: https://huggingface.co/TelegramMessenger/TinyASR
+
 ## PP-OCRv6
 
 PP-OCRv6 small text detection and recognition ONNX models and character

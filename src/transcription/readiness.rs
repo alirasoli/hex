@@ -7,7 +7,7 @@ use std::borrow::Cow;
 
 use super::found_models;
 use super::models::{
-    ModelDefinition, TranscriptionModelId, VocabularyUse, all_models, is_installed, is_verified,
+    ModelDefinition, ModelRuntime, TranscriptionModelId, VocabularyUse, all_models, is_installed,
     model_path,
 };
 
@@ -26,7 +26,7 @@ pub struct ModelReadiness {
 pub fn readiness(model: &ModelDefinition, language: &str) -> ModelReadiness {
     let installed = is_installed(model, language);
     let verified = if model.runtime.is_gguf() {
-        is_verified(model)
+        super::models::is_verified_for(model, language)
     } else {
         installed
     };
@@ -129,14 +129,14 @@ pub fn catalog_models(language: &str) -> Vec<CatalogModelInfo> {
         .filter(|model| model.available())
         .map(|model| {
             let status = readiness(&model, language);
-            let managed = !model.runtime.is_gguf();
+            let managed = matches!(model.runtime, ModelRuntime::AppleSpeech);
             CatalogModelInfo {
                 id: model.id,
                 id_str: model.id.as_str().to_string(),
                 name: model.name.clone(),
                 readiness: status,
                 managed,
-                download_bytes: model.download_bytes(),
+                download_bytes: model.download_bytes_for(language),
                 size: model.size_label(),
                 languages: model.presentation_languages(),
                 supports_language_detection: model.supports_language_detection,

@@ -45,12 +45,19 @@ pub(super) fn stream_model_prepare(
     shutdown: &AtomicBool,
     transcription: crate::transcription::service::TranscriptionServiceHandle,
 ) {
+    let language = selection.language.clone();
     let preparer: ModelPreparer = Box::new({
         let model = model.clone();
         move |canceled, downloaded, stage| {
-            if model.runtime.is_gguf() {
+            if model.runtime.is_gguf()
+                || matches!(
+                    model.runtime,
+                    crate::transcription::models::ModelRuntime::TinyAsr
+                )
+            {
                 crate::transcription::models::download_with_stage_progress(
                     &model,
+                    &selection.language,
                     &canceled,
                     &downloaded,
                     &stage,
@@ -65,12 +72,13 @@ pub(super) fn stream_model_prepare(
                 .map_err(|error| eyre!("model preparation failed: {error:?}"))
         }
     });
-    stream_model_prepare_with(stream, model, preparing, shutdown, preparer);
+    stream_model_prepare_with(stream, model, &language, preparing, shutdown, preparer);
 }
 
 pub(super) fn stream_model_prepare_with(
     stream: &mut TcpStream,
     model: crate::transcription::models::ModelRef,
+    language: &str,
     preparing: Arc<AtomicBool>,
     shutdown: &AtomicBool,
     preparer: ModelPreparer,
@@ -107,7 +115,7 @@ pub(super) fn stream_model_prepare_with(
     let mut last_stage = None;
     let mut last_downloaded = u64::MAX;
     let mut last_heartbeat = Instant::now();
-    let total_bytes = model.download_bytes().unwrap_or(0);
+    let total_bytes = model.download_bytes_for(language).unwrap_or(0);
     let mut connected = true;
     let mut finished = None;
     let result = loop {

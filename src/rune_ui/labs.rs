@@ -1043,20 +1043,26 @@ fn rows(ui: &Ui) -> Vec<Row> {
     if caps.airpods_direct_capture {
         rows.push(row(Feature::AirPodsDirectCapture, Some(&MIC)));
     }
-    let ultra_locked = Feature::ParakeetUltra.managed().is_none()
-        && Feature::ParakeetUltra.off_refusal(&ui.settings).is_some();
-    let ultra = row(Feature::ParakeetUltra, None);
-    // A managed row already says so.
-    rows.push(if ultra.locked || !ultra_locked {
-        ultra
-    } else {
-        Row {
-            locked: true,
-            about: tr("On while it is the dictation model. Choose another model to turn it off.")
-                .into(),
-            ..ultra
+    for feature in [Feature::ParakeetUltra, Feature::TinyAsr] {
+        if !feature.on_this_os() {
+            continue;
         }
-    });
+        let locked = feature.managed().is_none() && feature.off_refusal(&ui.settings).is_some();
+        let card = row(feature, None);
+        // A managed row already says so.
+        rows.push(if card.locked || !locked {
+            card
+        } else {
+            Row {
+                locked: true,
+                about: tr(
+                    "On while it is the dictation model. Choose another model to turn it off.",
+                )
+                .into(),
+                ..card
+            }
+        });
+    }
     if caps.share_shortcut {
         rows.push(row(Feature::ShareShortcut, Some(&KEYBOARD)));
     }

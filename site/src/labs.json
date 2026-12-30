@@ -388,6 +388,17 @@
       "title": "Parakeet Ultra"
     },
     {
+      "added": "2026-12-31",
+      "group": "models",
+      "groupTitle": "Models",
+      "id": "tiny-asr",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Offer TinyASR, a small multilingual speech model with on-device language detection, in the speech model list",
+      "title": "TinyASR"
+    },
+    {
       "added": "2026-11-01",
       "group": "shortcuts",
       "groupTitle": "Shortcuts",

@@ -842,7 +842,11 @@ fn remote_scope_row(ui: &Ui, p: Paint, inset: f32) -> El {
 }
 
 /// `model`'s preparation label and progress while the service prepares it.
-pub(super) fn preparation(ui: &Ui, model: &ModelDefinition) -> Option<(String, Option<f32>)> {
+pub(super) fn preparation(
+    ui: &Ui,
+    model: &ModelDefinition,
+    language: &str,
+) -> Option<(String, Option<f32>)> {
     let transcription = ui.view.as_ref().map(|view| &view.transcription)?;
     if transcription.preparing != Some(model.id) {
         return None;
@@ -856,12 +860,17 @@ pub(super) fn preparation(ui: &Ui, model: &ModelDefinition) -> Option<(String, O
             (tr_fill("Loading model · {}s", &elapsed.to_string()), None)
         }
         _ => {
-            let fraction = model.download_bytes().map_or(0.0, |bytes| {
+            let language = model.language_for(language);
+            let fraction = model.download_bytes_for(language).map_or(0.0, |bytes| {
                 (transcription.downloaded_bytes as f32 / bytes as f32).clamp(0.0, 1.0)
             });
             (
                 tr_fill("Downloading {}%", &format!("{:.0}", fraction * 100.0)),
-                model.runtime.is_gguf().then_some(fraction),
+                (!matches!(
+                    model.runtime,
+                    crate::transcription::models::ModelRuntime::AppleSpeech
+                ))
+                .then_some(fraction),
             )
         }
     })
@@ -982,7 +991,7 @@ fn hidden_note(ui: &Ui, p: Paint, shown: &[PickerModel], language: &str) -> Opti
     let (id, is_preparing) = hidden_model(shown, preparing, active)?;
     let model = transcription_models::definition(id);
     let state = if is_preparing {
-        preparation(ui, &model)?.0
+        preparation(ui, &model, language)?.0
     } else {
         tr("Active").to_owned()
     };
